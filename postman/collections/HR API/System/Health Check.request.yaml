@@ -1,0 +1,15 @@
+$kind: http-request
+method: GET
+url: '{{baseUrl}}/health'
+auth:
+  type: noauth
+order: 1000
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test("Status 200", () => pm.response.to.have.status(200));
+      pm.test("Service is healthy", () => {
+        const body = pm.response.json();
+        pm.expect(body.status).to.equal("healthy");
+      });

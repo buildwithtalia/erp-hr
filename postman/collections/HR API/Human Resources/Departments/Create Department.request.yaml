@@ -1,0 +1,32 @@
+$kind: http-request
+method: POST
+url: '{{baseUrl}}/api/hr/departments'
+headers:
+  - key: Content-Type
+    value: application/json
+body:
+  type: json
+  content: |-
+    {
+      "name": "Product",
+      "description": "Product management and strategy",
+      "managerId": "emp-001",
+      "budget": 300000,
+      "location": "HQ"
+    }
+order: 3000
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test("Status 201", () => pm.response.to.have.status(201));
+      pm.test("Department created", () => {
+        const body = pm.response.json();
+        pm.expect(body.success).to.be.true;
+        pm.expect(body.data.name).to.equal("Product");
+        pm.expect(body.data).to.have.property("id");
+      });
+      const dept = pm.response.json().data;
+      if (dept && dept.id) {
+        pm.collectionVariables.set("departmentId", dept.id);
+      }

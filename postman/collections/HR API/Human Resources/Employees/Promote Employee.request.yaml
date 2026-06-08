@@ -1,0 +1,28 @@
+$kind: http-request
+method: PATCH
+url: '{{baseUrl}}/api/hr/employees/{{employeeId}}/promote'
+headers:
+  - key: Content-Type
+    value: application/json
+body:
+  type: json
+  content: |-
+    {
+      "title": "Staff Engineer",
+      "salaryIncrease": 10000,
+      "effectiveDate": "2024-07-01"
+    }
+order: 5000
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test("Status 200", () => pm.response.to.have.status(200));
+      pm.test("Promotion applied", () => {
+        const body = pm.response.json();
+        pm.expect(body.success).to.be.true;
+        const data = body.data;
+        pm.expect(data.position).to.equal("Staff Engineer");
+        pm.expect(data).to.have.property("newSalary");
+        pm.expect(data.newSalary).to.be.a("number");
+      });

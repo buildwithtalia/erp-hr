@@ -14,17 +14,17 @@ from shared.responses import success, error
 # ---------------------------------------------------------------------------
 _employees = [
     {"id": "emp-001", "firstName": "Alice", "lastName": "Johnson",
-     "email": "alice.johnson@company.com", "departmentId": "dept-001",
-     "position": "Senior Software Engineer", "salary": 95000,
-     "hireDate": "2022-01-15", "status": "active"},
+     "email": "alice.johnson@company.com", "phoneNumber": "(555) 100-0001",
+     "departmentId": "dept-001", "position": "Senior Software Engineer",
+     "salary": 95000, "hireDate": "2022-01-15", "status": "active"},
     {"id": "emp-002", "firstName": "Bob", "lastName": "Smith",
-     "email": "bob.smith@company.com", "departmentId": "dept-002",
-     "position": "Marketing Manager", "salary": 75000,
-     "hireDate": "2021-03-10", "status": "active"},
+     "email": "bob.smith@company.com", "phoneNumber": "(555) 100-0002",
+     "departmentId": "dept-002", "position": "Marketing Manager",
+     "salary": 75000, "hireDate": "2021-03-10", "status": "active"},
     {"id": "emp-003", "firstName": "Carol", "lastName": "Davis",
-     "email": "carol.davis@company.com", "departmentId": "dept-003",
-     "position": "Financial Analyst", "salary": 65000,
-     "hireDate": "2023-06-01", "status": "active"},
+     "email": "carol.davis@company.com", "phoneNumber": "(555) 100-0003",
+     "departmentId": "dept-003", "position": "Financial Analyst",
+     "salary": 65000, "hireDate": "2023-06-01", "status": "active"},
 ]
 
 _departments = [
@@ -55,6 +55,7 @@ def create_app() -> Flask:
             "firstName": data.get("firstName"),
             "lastName": data.get("lastName"),
             "email": data.get("email"),
+            "phoneNumber": data.get("phoneNumber", ""),
             "departmentId": data.get("departmentId"),
             "position": data.get("position"),
             "salary": data.get("salary"),
@@ -66,18 +67,18 @@ def create_app() -> Flask:
 
     @app.get("/api/hr/employees")
     def get_all_employees():
+        status = request.args.get("status")
         page = int(request.args.get("page", 1))
         limit = int(request.args.get("limit", 10))
-        return success(_paginate(_employees, page, limit))
+        filtered = [e for e in _employees if not status or e.get("status") == status]
+        return success(_paginate(filtered, page, limit))
 
     @app.get("/api/hr/employees/<employee_id>")
     def get_employee(employee_id):
         emp = next((e for e in _employees if e["id"] == employee_id), None)
         if not emp:
             return error("EMPLOYEE_NOT_FOUND", f"Employee {employee_id} not found", status_code=404)
-        # Rename "id" -> "employee-id" in the response without mutating the store
-        response = {"employee-id": emp["id"], **{k: v for k, v in emp.items() if k != "id"}}
-        return success(response)
+        return success(emp)
 
     @app.put("/api/hr/employees/<employee_id>")
     def update_employee(employee_id):
@@ -97,10 +98,17 @@ def create_app() -> Flask:
     @app.patch("/api/hr/employees/<employee_id>/promote")
     def promote_employee(employee_id):
         data = request.get_json() or {}
+        emp = next((e for e in _employees if e["id"] == employee_id), None)
+        if not emp:
+            return error("EMPLOYEE_NOT_FOUND", f"Employee {employee_id} not found", status_code=404)
+        new_position = data.get("title", emp.get("position"))
+        salary_increase = data.get("salaryIncrease", 0)
+        emp["position"] = new_position
+        emp["salary"] = (emp.get("salary") or 0) + salary_increase
         return success({
-            "id": employee_id,
-            "newPosition": data.get("newPosition"),
-            "newSalary": data.get("newSalary"),
+            **emp,
+            "newPosition": new_position,
+            "newSalary": emp["salary"],
             "effectiveDate": data.get("effectiveDate"),
             "message": "Employee promoted successfully",
         })
@@ -108,11 +116,14 @@ def create_app() -> Flask:
     @app.post("/api/hr/employees/<employee_id>/terminate")
     def terminate_employee(employee_id):
         data = request.get_json() or {}
+        emp = next((e for e in _employees if e["id"] == employee_id), None)
+        if not emp:
+            return error("EMPLOYEE_NOT_FOUND", f"Employee {employee_id} not found", status_code=404)
+        emp["status"] = "terminated"
+        emp["terminationDate"] = data.get("terminationDate")
+        emp["terminationReason"] = data.get("reason")
         return success({
-            "id": employee_id,
-            "terminationDate": data.get("terminationDate"),
-            "reason": data.get("reason"),
-            "status": "terminated",
+            **emp,
             "message": "Employee terminated successfully",
         })
 

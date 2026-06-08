@@ -1,0 +1,34 @@
+$kind: http-request
+method: GET
+url: '{{baseUrl}}/api/hr/employees'
+queryParams:
+  - key: status
+    value: active
+    description: 'Filter by status: active | inactive | on_leave | terminated'
+    disabled: true
+  - key: page
+    value: '1'
+    disabled: true
+  - key: limit
+    value: '10'
+    disabled: true
+order: 1000
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test("Status 200", () => pm.response.to.have.status(200));
+      pm.test("Response envelope is valid", () => {
+        const body = pm.response.json();
+        pm.expect(body.success).to.be.true;
+        pm.expect(body.data).to.have.property("items").that.is.an("array");
+        pm.expect(body.data).to.have.property("pagination");
+      });
+      pm.test("Employee fields present", () => {
+        const items = pm.response.json().data.items;
+        if (items.length > 0) {
+          const emp = items[0];
+          pm.expect(emp).to.have.all.keys("id", "firstName", "lastName", "email",
+            "phoneNumber", "departmentId", "position", "salary", "hireDate", "status");
+        }
+      });
