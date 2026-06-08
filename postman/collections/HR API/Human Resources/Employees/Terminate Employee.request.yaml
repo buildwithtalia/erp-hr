@@ -1,0 +1,26 @@
+$kind: http-request
+method: POST
+url: '{{baseUrl}}/api/hr/employees/{{employeeId}}/terminate'
+headers:
+  - key: Content-Type
+    value: application/json
+body:
+  type: json
+  content: |-
+    {
+      "terminationDate": "2024-12-31",
+      "reason": "Resignation"
+    }
+order: 6000
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test("Status 200", () => pm.response.to.have.status(200));
+      pm.test("Employee terminated", () => {
+        const body = pm.response.json();
+        pm.expect(body.success).to.be.true;
+        pm.expect(body.data.status).to.equal("terminated");
+        pm.expect(body.data.terminationDate).to.equal("2024-12-31");
+        pm.expect(body.data.terminationReason).to.equal("Resignation");
+      });

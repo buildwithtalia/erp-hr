@@ -1,0 +1,20 @@
+$kind: http-request
+method: GET
+url: '{{baseUrl}}/api/hr/statistics'
+order: 3000
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test("Status 200", () => pm.response.to.have.status(200));
+      pm.test("Statistics structure valid", () => {
+        const body = pm.response.json();
+        pm.expect(body.success).to.be.true;
+        const s = body.data;
+        pm.expect(s).to.have.all.keys(
+          "totalEmployees", "activeEmployees", "totalDepartments",
+          "averageSalary", "newHiresThisMonth"
+        );
+        pm.expect(s.totalEmployees).to.be.a("number");
+        pm.expect(s.activeEmployees).to.be.a("number");
+      });

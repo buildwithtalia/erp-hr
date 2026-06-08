@@ -1,0 +1,21 @@
+$kind: http-request
+method: GET
+url: '{{baseUrl}}/api/hr/employees/{{employeeId}}'
+order: 2000
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test("Status 200", () => pm.response.to.have.status(200));
+      pm.test("Employee data returned", () => {
+        const body = pm.response.json();
+        pm.expect(body.success).to.be.true;
+        const emp = body.data;
+        pm.expect(emp).to.have.property("id");
+        pm.expect(emp).to.have.property("firstName");
+        pm.expect(emp).to.have.property("lastName");
+        pm.expect(emp).to.have.property("email");
+        pm.expect(emp).to.have.property("phoneNumber");
+        pm.expect(emp).to.have.property("position");
+        pm.expect(emp).to.have.property("status");
+      });

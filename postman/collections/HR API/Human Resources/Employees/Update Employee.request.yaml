@@ -1,0 +1,26 @@
+$kind: http-request
+method: PUT
+url: '{{baseUrl}}/api/hr/employees/{{employeeId}}'
+headers:
+  - key: Content-Type
+    value: application/json
+body:
+  type: json
+  content: |-
+    {
+      "position": "Senior Software Engineer",
+      "salary": 85000,
+      "departmentId": "dept-001"
+    }
+order: 4000
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test("Status 200", () => pm.response.to.have.status(200));
+      pm.test("Employee updated", () => {
+        const body = pm.response.json();
+        pm.expect(body.success).to.be.true;
+        pm.expect(body.data.position).to.equal("Senior Software Engineer");
+        pm.expect(body.data.salary).to.equal(85000);
+      });

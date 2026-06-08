@@ -1,0 +1,41 @@
+$kind: http-request
+method: POST
+url: '{{baseUrl}}/api/hr/employees'
+headers:
+  - key: Content-Type
+    value: application/json
+body:
+  type: json
+  content: |-
+    {
+      "firstName": "Jane",
+      "lastName": "Doe",
+      "email": "jane.doe@example.com",
+      "phoneNumber": "(555) 200-0001",
+      "departmentId": "dept-001",
+      "position": "Software Engineer",
+      "salary": 75000,
+      "hireDate": "2024-01-15"
+    }
+order: 3000
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test("Status 201", () => pm.response.to.have.status(201));
+      pm.test("Employee created with correct fields", () => {
+        const body = pm.response.json();
+        pm.expect(body.success).to.be.true;
+        const emp = body.data;
+        pm.expect(emp).to.have.property("id");
+        pm.expect(emp.firstName).to.equal("Jane");
+        pm.expect(emp.lastName).to.equal("Doe");
+        pm.expect(emp.email).to.equal("jane.doe@example.com");
+        pm.expect(emp.phoneNumber).to.equal("(555) 200-0001");
+        pm.expect(emp.status).to.equal("active");
+      });
+      // Persist the new employee ID for subsequent requests
+      const emp = pm.response.json().data;
+      if (emp && emp.id) {
+        pm.collectionVariables.set("employeeId", emp.id);
+      }

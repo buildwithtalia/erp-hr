@@ -1,0 +1,13 @@
+$kind: collection
+name: HR API
+description: Human Resources microservice — employee and department management.
+variables:
+  - key: baseUrl
+    value: 'http://localhost:3011'
+    description: HR service base URL
+  - key: employeeId
+    value: 'emp-001'
+    description: Employee ID used in parameterised requests
+  - key: departmentId
+    value: 'dept-001'
+    description: Department ID used in parameterised requests

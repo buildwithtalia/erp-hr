@@ -1,0 +1,611 @@
+openapi: 3.0.0
+info:
+  title: ERP HR API
+  version: 1.0.0
+  description: |
+    Human Resources microservice for the Enterprise Resource Planning platform.
+    Manages employees and departments.
+
+servers:
+  - url: '{baseUrl}'
+    description: Configurable base URL
+    variables:
+      baseUrl:
+        default: http://localhost:3011
+        description: HR service base URL
+
+security:
+  - bearerAuth: []
+
+tags:
+  - name: System
+    description: Health check
+  - name: Human Resources
+    description: Employee and department management
+
+paths:
+  /health:
+    get:
+      tags: [System]
+      summary: Health Check
+      operationId: healthCheck
+      security: []
+      responses:
+        '200':
+          description: Service is healthy
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    enum: [healthy, degraded, unhealthy]
+                  service:
+                    type: string
+                  timestamp:
+                    type: string
+                    format: date-time
+
+  /api/hr/employees:
+    get:
+      tags: [Human Resources]
+      summary: Get All Employees
+      description: Returns a paginated list of employees, optionally filtered by status.
+      operationId: getAllEmployees
+      parameters:
+        - name: status
+          in: query
+          description: Filter by employment status
+          schema:
+            type: string
+            enum: [active, inactive, on_leave, terminated]
+        - name: page
+          in: query
+          schema:
+            type: integer
+            default: 1
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 10
+      responses:
+        '200':
+          description: Employees retrieved successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EmployeeListResponse'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+    post:
+      tags: [Human Resources]
+      summary: Create Employee
+      description: Creates a new employee record.
+      operationId: createEmployee
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EmployeeInput'
+      responses:
+        '201':
+          description: Employee created successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EmployeeResponse'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+
+  /api/hr/employees/{id}:
+    get:
+      tags: [Human Resources]
+      summary: Get Employee by ID
+      description: Returns a single employee record.
+      operationId: getEmployeeById
+      parameters:
+        - $ref: '#/components/parameters/EmployeeId'
+      responses:
+        '200':
+          description: Employee retrieved successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EmployeeResponse'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+    put:
+      tags: [Human Resources]
+      summary: Update Employee
+      description: Updates an existing employee's information.
+      operationId: updateEmployee
+      parameters:
+        - $ref: '#/components/parameters/EmployeeId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EmployeeUpdate'
+      responses:
+        '200':
+          description: Employee updated successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EmployeeResponse'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+    delete:
+      tags: [Human Resources]
+      summary: Delete Employee
+      description: Permanently removes an employee record.
+      operationId: deleteEmployee
+      parameters:
+        - $ref: '#/components/parameters/EmployeeId'
+      responses:
+        '204':
+          description: Employee deleted successfully
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+
+  /api/hr/employees/{id}/promote:
+    patch:
+      tags: [Human Resources]
+      summary: Promote Employee
+      description: |
+        Promotes an employee to a new position with a salary increase.
+        Accepts `title` (new job title) and `salaryIncrease` (amount added to current salary).
+      operationId: promoteEmployee
+      parameters:
+        - $ref: '#/components/parameters/EmployeeId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - title
+                - salaryIncrease
+              properties:
+                title:
+                  type: string
+                  description: New job title / position
+                salaryIncrease:
+                  type: number
+                  description: Amount added to the employee's current salary
+                effectiveDate:
+                  type: string
+                  format: date
+                notes:
+                  type: string
+      responses:
+        '200':
+          description: Employee promoted successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EmployeeResponse'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+
+  /api/hr/employees/{id}/terminate:
+    post:
+      tags: [Human Resources]
+      summary: Terminate Employee
+      description: Sets an employee's status to terminated and records the termination date.
+      operationId: terminateEmployee
+      parameters:
+        - $ref: '#/components/parameters/EmployeeId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - terminationDate
+              properties:
+                terminationDate:
+                  type: string
+                  format: date
+                reason:
+                  type: string
+                notes:
+                  type: string
+      responses:
+        '200':
+          description: Employee terminated successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EmployeeResponse'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+
+  /api/hr/departments:
+    get:
+      tags: [Human Resources]
+      summary: Get All Departments
+      description: Returns a paginated list of all departments.
+      operationId: getAllDepartments
+      parameters:
+        - name: page
+          in: query
+          schema:
+            type: integer
+            default: 1
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 10
+      responses:
+        '200':
+          description: Departments retrieved successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DepartmentListResponse'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+    post:
+      tags: [Human Resources]
+      summary: Create Department
+      description: Creates a new department.
+      operationId: createDepartment
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DepartmentInput'
+      responses:
+        '201':
+          description: Department created successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DepartmentResponse'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+
+  /api/hr/departments/{id}:
+    get:
+      tags: [Human Resources]
+      summary: Get Department by ID
+      description: Returns a single department record.
+      operationId: getDepartmentById
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Department identifier
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Department retrieved successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DepartmentResponse'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+
+  /api/hr/statistics:
+    get:
+      tags: [Human Resources]
+      summary: Get HR Statistics
+      description: Returns aggregate HR metrics.
+      operationId: getHRStatistics
+      responses:
+        '200':
+          description: Statistics retrieved successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    type: object
+                    properties:
+                      totalEmployees:
+                        type: integer
+                      activeEmployees:
+                        type: integer
+                      totalDepartments:
+                        type: integer
+                      averageSalary:
+                        type: number
+                      newHiresThisMonth:
+                        type: integer
+                  timestamp:
+                    type: string
+                    format: date-time
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  parameters:
+    EmployeeId:
+      name: id
+      in: path
+      required: true
+      description: Unique employee identifier
+      schema:
+        type: string
+
+  responses:
+    BadRequestError:
+      description: Invalid input
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+    UnauthorizedError:
+      description: Authentication required or failed
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+    NotFoundError:
+      description: Resource not found
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+
+  schemas:
+    # ── Response envelope ───────────────────────────────────────────────
+    ErrorEnvelope:
+      type: object
+      properties:
+        success:
+          type: boolean
+          example: false
+        error:
+          type: object
+          properties:
+            code:
+              type: string
+            message:
+              type: string
+        timestamp:
+          type: string
+          format: date-time
+
+    Pagination:
+      type: object
+      properties:
+        page:
+          type: integer
+        limit:
+          type: integer
+        totalPages:
+          type: integer
+        totalItems:
+          type: integer
+        hasNextPage:
+          type: boolean
+        hasPreviousPage:
+          type: boolean
+
+    # ── Employee ─────────────────────────────────────────────────────────
+    Employee:
+      type: object
+      properties:
+        id:
+          type: string
+        firstName:
+          type: string
+        lastName:
+          type: string
+        email:
+          type: string
+          format: email
+        phoneNumber:
+          type: string
+        departmentId:
+          type: string
+        position:
+          type: string
+        salary:
+          type: number
+        hireDate:
+          type: string
+          format: date
+        terminationDate:
+          type: string
+          format: date
+          nullable: true
+        terminationReason:
+          type: string
+          nullable: true
+        status:
+          type: string
+          enum: [active, inactive, on_leave, terminated]
+
+    EmployeeInput:
+      type: object
+      required:
+        - firstName
+        - lastName
+        - email
+        - position
+        - salary
+        - hireDate
+      properties:
+        firstName:
+          type: string
+        lastName:
+          type: string
+        email:
+          type: string
+          format: email
+        phoneNumber:
+          type: string
+        departmentId:
+          type: string
+        position:
+          type: string
+        salary:
+          type: number
+        hireDate:
+          type: string
+          format: date
+        status:
+          type: string
+          enum: [active, inactive, on_leave, terminated]
+          default: active
+
+    EmployeeUpdate:
+      type: object
+      properties:
+        firstName:
+          type: string
+        lastName:
+          type: string
+        email:
+          type: string
+          format: email
+        phoneNumber:
+          type: string
+        position:
+          type: string
+        salary:
+          type: number
+        departmentId:
+          type: string
+        status:
+          type: string
+          enum: [active, inactive, on_leave, terminated]
+
+    EmployeeResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+          example: true
+        data:
+          $ref: '#/components/schemas/Employee'
+        timestamp:
+          type: string
+          format: date-time
+
+    EmployeeListResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+          example: true
+        data:
+          type: object
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/Employee'
+            pagination:
+              $ref: '#/components/schemas/Pagination'
+        timestamp:
+          type: string
+          format: date-time
+
+    # ── Department ───────────────────────────────────────────────────────
+    Department:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        description:
+          type: string
+        managerId:
+          type: string
+        budget:
+          type: number
+        location:
+          type: string
+
+    DepartmentInput:
+      type: object
+      required:
+        - name
+      properties:
+        name:
+          type: string
+        description:
+          type: string
+        managerId:
+          type: string
+        budget:
+          type: number
+        location:
+          type: string
+
+    DepartmentResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+          example: true
+        data:
+          $ref: '#/components/schemas/Department'
+        timestamp:
+          type: string
+          format: date-time
+
+    DepartmentListResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+          example: true
+        data:
+          type: object
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/Department'
+            pagination:
+              $ref: '#/components/schemas/Pagination'
+        timestamp:
+          type: string
+          format: date-time
