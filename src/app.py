@@ -75,7 +75,9 @@ def create_app() -> Flask:
         emp = next((e for e in _employees if e["id"] == employee_id), None)
         if not emp:
             return error("EMPLOYEE_NOT_FOUND", f"Employee {employee_id} not found", status_code=404)
-        return success(emp)
+        # Rename "id" -> "employee-id" in the response without mutating the store
+        response = {"employee-id": emp["id"], **{k: v for k, v in emp.items() if k != "id"}}
+        return success(response)
 
     @app.put("/api/hr/employees/<employee_id>")
     def update_employee(employee_id):
