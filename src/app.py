@@ -1,188 +1,68 @@
-"""Human Resources microservice."""
+"""Human Resources microservice — Neon-backed."""
 import os
 import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
-from datetime import datetime
-from flask import Flask, jsonify, request
+from datetime import date as date_type
+from flask import Flask, request
 from shared.health import make_health_blueprint
 from shared.responses import success, error
 
+from db import db, init_db
+import models  # noqa: F401  Register tables with SQLAlchemy
+from models import Department, Employee
+
+
 # ---------------------------------------------------------------------------
-# Mock data
+# Serializers
 # ---------------------------------------------------------------------------
-_employees = [
-    {"id": "emp-001", "firstName": "Alice", "lastName": "Johnson",
-     "email": "alice.johnson@company.com", "phoneNumber": "(555) 100-0001",
-     "departmentId": "dept-001", "position": "Senior Software Engineer",
-     "salary": 95000, "hireDate": "2022-01-15", "status": "active"},
-    {"id": "emp-002", "firstName": "Bob", "lastName": "Smith",
-     "email": "bob.smith@company.com", "phoneNumber": "(555) 100-0002",
-     "departmentId": "dept-002", "position": "Marketing Manager",
-     "salary": 75000, "hireDate": "2021-03-10", "status": "active"},
-    {"id": "emp-003", "firstName": "Carol", "lastName": "Davis",
-     "email": "carol.davis@company.com", "phoneNumber": "(555) 100-0003",
-     "departmentId": "dept-003", "position": "Financial Analyst",
-     "salary": 65000, "hireDate": "2023-06-01", "status": "active"},
-]
-
-_departments = [
-    {"id": "dept-001", "name": "Engineering",
-     "description": "Software development", "managerId": "emp-001",
-     "budget": 500000, "location": "HQ"},
-    {"id": "dept-002", "name": "Marketing",
-     "description": "Brand and customer acquisition", "managerId": "emp-002",
-     "budget": 200000, "location": "HQ"},
-    {"id": "dept-003", "name": "Finance",
-     "description": "Financial planning", "managerId": "emp-003",
-     "budget": 150000, "location": "HQ"},
-]
+def _f(value):
+    return float(value) if value is not None else 0
 
 
-def create_app() -> Flask:
-    app = Flask(__name__)
-    app.register_blueprint(make_health_blueprint("hr-service"))
-
-    # ------------------------------------------------------------------ #
-    # Employees
-    # ------------------------------------------------------------------ #
-    @app.post("/api/hr/employees")
-    def create_employee():
-        data = request.get_json() or {}
-        emp = {
-            "id": f"emp-{datetime.utcnow().timestamp()}",
-            "firstName": data.get("firstName"),
-            "lastName": data.get("lastName"),
-            "email": data.get("email"),
-            "phoneNumber": data.get("phoneNumber", ""),
-            "departmentId": data.get("departmentId"),
-            "position": data.get("position"),
-            "salary": data.get("salary"),
-            "hireDate": data.get("hireDate"),
-            "status": "active",
-        }
-        _employees.append(emp)
-        return success(emp, 201)
-
-    @app.get("/api/hr/employees")
-    def get_all_employees():
-        status = request.args.get("status")
-        page = int(request.args.get("page", 1))
-        limit = int(request.args.get("limit", 10))
-        filtered = [e for e in _employees if not status or e.get("status") == status]
-        return success(_paginate(filtered, page, limit))
-
-    @app.get("/api/hr/employees/<employee_id>")
-    def get_employee(employee_id):
-        emp = next((e for e in _employees if e["id"] == employee_id), None)
-        if not emp:
-            return error("EMPLOYEE_NOT_FOUND", f"Employee {employee_id} not found", status_code=404)
-        return success(emp)
-
-    @app.put("/api/hr/employees/<employee_id>")
-    def update_employee(employee_id):
-        data = request.get_json() or {}
-        emp = next((e for e in _employees if e["id"] == employee_id), None)
-        if not emp:
-            return error("EMPLOYEE_NOT_FOUND", f"Employee {employee_id} not found", status_code=404)
-        emp.update({k: v for k, v in data.items() if k != "id"})
-        return success(emp)
-
-    @app.delete("/api/hr/employees/<employee_id>")
-    def delete_employee(employee_id):
-        global _employees
-        _employees = [e for e in _employees if e["id"] != employee_id]
-        return "", 204
-
-    @app.patch("/api/hr/employees/<employee_id>/promote")
-    def promote_employee(employee_id):
-        data = request.get_json() or {}
-        emp = next((e for e in _employees if e["id"] == employee_id), None)
-        if not emp:
-            return error("EMPLOYEE_NOT_FOUND", f"Employee {employee_id} not found", status_code=404)
-        new_position = data.get("title", emp.get("position"))
-        salary_increase = data.get("salaryIncrease", 0)
-        emp["position"] = new_position
-        emp["salary"] = (emp.get("salary") or 0) + salary_increase
-        return success({
-            **emp,
-            "newPosition": new_position,
-            "newSalary": emp["salary"],
-            "effectiveDate": data.get("effectiveDate"),
-            "message": "Employee promoted successfully",
-        })
-
-    @app.post("/api/hr/employees/<employee_id>/terminate")
-    def terminate_employee(employee_id):
-        data = request.get_json() or {}
-        emp = next((e for e in _employees if e["id"] == employee_id), None)
-        if not emp:
-            return error("EMPLOYEE_NOT_FOUND", f"Employee {employee_id} not found", status_code=404)
-        emp["status"] = "terminated"
-        emp["terminationDate"] = data.get("terminationDate")
-        emp["terminationReason"] = data.get("reason")
-        return success({
-            **emp,
-            "message": "Employee terminated successfully",
-        })
-
-    # ------------------------------------------------------------------ #
-    # Departments
-    # ------------------------------------------------------------------ #
-    @app.post("/api/hr/departments")
-    def create_department():
-        data = request.get_json() or {}
-        dept = {
-            "id": f"dept-{datetime.utcnow().timestamp()}",
-            "name": data.get("name"),
-            "description": data.get("description"),
-            "managerId": data.get("managerId"),
-            "budget": data.get("budget"),
-            "location": data.get("location"),
-        }
-        _departments.append(dept)
-        return success(dept, 201)
-
-    @app.get("/api/hr/departments")
-    def get_all_departments():
-        page = int(request.args.get("page", 1))
-        limit = int(request.args.get("limit", 10))
-        return success(_paginate(_departments, page, limit))
-
-    @app.get("/api/hr/departments/<department_id>")
-    def get_department(department_id):
-        dept = next((d for d in _departments if d["id"] == department_id), None)
-        if not dept:
-            return error("DEPARTMENT_NOT_FOUND", f"Department {department_id} not found", status_code=404)
-        return success(dept)
-
-    # ------------------------------------------------------------------ #
-    # Statistics
-    # ------------------------------------------------------------------ #
-    @app.get("/api/hr/statistics")
-    def hr_statistics():
-        active = [e for e in _employees if e.get("status") == "active"]
-        avg_salary = (
-            sum(e["salary"] for e in _employees) / len(_employees)
-            if _employees else 0
-        )
-        return success({
-            "totalEmployees": len(_employees),
-            "activeEmployees": len(active),
-            "totalDepartments": len(_departments),
-            "averageSalary": round(avg_salary, 2),
-            "newHiresThisMonth": 5,
-        })
-
-    @app.errorhandler(404)
-    def not_found(_):
-        return error("NOT_FOUND", "Endpoint not found", status_code=404)
-
-    return app
+def _date(value):
+    return value.isoformat() if value is not None else None
 
 
-def _paginate(items, page, limit):
+def _parse_date(value):
+    if not value:
+        return None
+    try:
+        return date_type.fromisoformat(value)
+    except (ValueError, TypeError):
+        return None
+
+
+def serialize_employee(e: Employee) -> dict:
+    return {
+        "id": e.id,
+        "firstName": e.first_name,
+        "lastName": e.last_name,
+        "email": e.email,
+        "phoneNumber": e.phone_number,
+        "departmentId": e.department_id,
+        "position": e.position,
+        "salary": _f(e.salary),
+        "hireDate": _date(e.hire_date),
+        "status": e.status,
+        "terminationDate": _date(e.termination_date),
+        "terminationReason": e.termination_reason,
+    }
+
+
+def serialize_department(d: Department) -> dict:
+    return {
+        "id": d.id,
+        "name": d.name,
+        "description": d.description,
+        "managerId": d.manager_id,
+        "budget": _f(d.budget),
+        "location": d.location,
+    }
+
+
+def _paginate(items: list, page: int, limit: int) -> dict:
     total = len(items)
     total_pages = max(1, (total + limit - 1) // limit)
     start = (page - 1) * limit
@@ -195,6 +75,181 @@ def _paginate(items, page, limit):
             "hasPreviousPage": page > 1,
         },
     }
+
+
+def _new_id(prefix: str) -> str:
+    from datetime import datetime
+    return f"{prefix}-{int(datetime.utcnow().timestamp() * 1000)}"
+
+
+# ---------------------------------------------------------------------------
+# App factory
+# ---------------------------------------------------------------------------
+def create_app() -> Flask:
+    app = Flask(__name__)
+    init_db(app)
+    app.register_blueprint(make_health_blueprint("hr-service"))
+
+    # ------------------------------------------------------------------ #
+    # Employees
+    # ------------------------------------------------------------------ #
+    @app.post("/api/hr/employees")
+    def create_employee():
+        data = request.get_json() or {}
+        emp = Employee(
+            id=_new_id("emp"),
+            first_name=data.get("firstName", ""),
+            last_name=data.get("lastName", ""),
+            email=data.get("email", ""),
+            phone_number=data.get("phoneNumber", ""),
+            department_id=data.get("departmentId"),
+            position=data.get("position"),
+            salary=data.get("salary"),
+            hire_date=_parse_date(data.get("hireDate")),
+            status="active",
+        )
+        db.session.add(emp)
+        db.session.commit()
+        return success(serialize_employee(emp), 201)
+
+    @app.get("/api/hr/employees")
+    def get_all_employees():
+        status = request.args.get("status")
+        page = int(request.args.get("page", 1))
+        limit = int(request.args.get("limit", 10))
+        query = Employee.query
+        if status:
+            query = query.filter_by(status=status)
+        rows = [serialize_employee(e) for e in query.all()]
+        return success(_paginate(rows, page, limit))
+
+    @app.get("/api/hr/employees/<employee_id>")
+    def get_employee(employee_id):
+        emp = db.session.get(Employee, employee_id)
+        if not emp:
+            return error("EMPLOYEE_NOT_FOUND", f"Employee {employee_id} not found", status_code=404)
+        return success(serialize_employee(emp))
+
+    @app.put("/api/hr/employees/<employee_id>")
+    def update_employee(employee_id):
+        data = request.get_json() or {}
+        emp = db.session.get(Employee, employee_id)
+        if not emp:
+            return error("EMPLOYEE_NOT_FOUND", f"Employee {employee_id} not found", status_code=404)
+        for k, v in data.items():
+            if k == "id":
+                continue
+            attr = {
+                "firstName": "first_name",
+                "lastName": "last_name",
+                "phoneNumber": "phone_number",
+                "departmentId": "department_id",
+                "hireDate": "hire_date",
+            }.get(k, k)
+            if attr == "hire_date":
+                v = _parse_date(v)
+            if hasattr(emp, attr):
+                setattr(emp, attr, v)
+        db.session.commit()
+        return success(serialize_employee(emp))
+
+    @app.delete("/api/hr/employees/<employee_id>")
+    def delete_employee(employee_id):
+        emp = db.session.get(Employee, employee_id)
+        if not emp:
+            return error("EMPLOYEE_NOT_FOUND", f"Employee {employee_id} not found", status_code=404)
+        db.session.delete(emp)
+        db.session.commit()
+        return "", 204
+
+    @app.patch("/api/hr/employees/<employee_id>/promote")
+    def promote_employee(employee_id):
+        data = request.get_json() or {}
+        emp = db.session.get(Employee, employee_id)
+        if not emp:
+            return error("EMPLOYEE_NOT_FOUND", f"Employee {employee_id} not found", status_code=404)
+        new_position = data.get("title", emp.position)
+        salary_increase = data.get("salaryIncrease", 0) or 0
+        emp.position = new_position
+        emp.salary = (float(emp.salary) if emp.salary is not None else 0) + float(salary_increase)
+        db.session.commit()
+        return success({
+            **serialize_employee(emp),
+            "newPosition": new_position,
+            "newSalary": _f(emp.salary),
+            "effectiveDate": data.get("effectiveDate"),
+            "message": "Employee promoted successfully",
+        })
+
+    @app.post("/api/hr/employees/<employee_id>/terminate")
+    def terminate_employee(employee_id):
+        data = request.get_json() or {}
+        emp = db.session.get(Employee, employee_id)
+        if not emp:
+            return error("EMPLOYEE_NOT_FOUND", f"Employee {employee_id} not found", status_code=404)
+        emp.status = "terminated"
+        emp.termination_date = _parse_date(data.get("terminationDate"))
+        emp.termination_reason = data.get("reason")
+        db.session.commit()
+        return success({
+            **serialize_employee(emp),
+            "message": "Employee terminated successfully",
+        })
+
+    # ------------------------------------------------------------------ #
+    # Departments
+    # ------------------------------------------------------------------ #
+    @app.post("/api/hr/departments")
+    def create_department():
+        data = request.get_json() or {}
+        dept = Department(
+            id=_new_id("dept"),
+            name=data.get("name", ""),
+            description=data.get("description"),
+            manager_id=data.get("managerId"),
+            budget=data.get("budget"),
+            location=data.get("location"),
+        )
+        db.session.add(dept)
+        db.session.commit()
+        return success(serialize_department(dept), 201)
+
+    @app.get("/api/hr/departments")
+    def get_all_departments():
+        page = int(request.args.get("page", 1))
+        limit = int(request.args.get("limit", 10))
+        rows = [serialize_department(d) for d in Department.query.all()]
+        return success(_paginate(rows, page, limit))
+
+    @app.get("/api/hr/departments/<department_id>")
+    def get_department(department_id):
+        dept = db.session.get(Department, department_id)
+        if not dept:
+            return error("DEPARTMENT_NOT_FOUND", f"Department {department_id} not found", status_code=404)
+        return success(serialize_department(dept))
+
+    # ------------------------------------------------------------------ #
+    # Statistics
+    # ------------------------------------------------------------------ #
+    @app.get("/api/hr/statistics")
+    def hr_statistics():
+        from sqlalchemy import func
+        total = Employee.query.count()
+        active = Employee.query.filter_by(status="active").count()
+        avg = db.session.query(func.coalesce(func.avg(Employee.salary), 0)).scalar()
+        return success({
+            "totalEmployees": total,
+            "activeEmployees": active,
+            "totalDepartments": Department.query.count(),
+            "averageSalary": round(float(avg), 2),
+            "newHiresThisMonth": 0,
+        })
+
+    @app.errorhandler(404)
+    def not_found(_):
+        return error("NOT_FOUND", "Endpoint not found", status_code=404)
+
+    return app
 
 
 if __name__ == "__main__":
