@@ -3,3 +3,6 @@ Werkzeug==3.0.1
 Flask-SQLAlchemy==3.1.1
 Flask-Migrate==4.0.7
 psycopg2-binary==2.9.9
+# Optional: enables the identity.user.created bridge from healthcare-org.
+# The consumer is a no-op if KAFKA_BOOTSTRAP is not set.
+confluent-kafka>=2.3.0

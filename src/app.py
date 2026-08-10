@@ -12,6 +12,7 @@ from shared.responses import success, error
 from db import db, init_db
 import models  # noqa: F401  Register tables with SQLAlchemy
 from models import Department, Employee
+import identity_consumer
 
 
 # ---------------------------------------------------------------------------
@@ -248,6 +249,10 @@ def create_app() -> Flask:
     @app.errorhandler(404)
     def not_found(_):
         return error("NOT_FOUND", "Endpoint not found", status_code=404)
+
+    # Bridge to healthcare: subscribe to identity.user.created and auto-provision
+    # employees for staff-side roles. Only runs when KAFKA_BOOTSTRAP is set.
+    identity_consumer.start(app)
 
     return app
 
